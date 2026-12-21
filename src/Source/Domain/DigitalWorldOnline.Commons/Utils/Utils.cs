@@ -479,6 +479,9 @@ namespace DigitalWorldOnline.Commons.Utils
 
         public static int MapGroup(int mapId)
         {
+            if (mapId is 210 or 214)
+                return 209; // Fuji TV Rooftop, outside the instance
+
             if (mapId is >= 1600 and <= 1650 || mapId is >= 2001 and <= 2100)
             {
                 return 2; // Dterminal

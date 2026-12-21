@@ -19,7 +19,7 @@ namespace DigitalWorldOnline.Commons.Packets.GameServer
             {
                 long nSlotOpened = 0;
 
-                encyclopediaRecord.Evolutions.Select((s, i) => new { s, i }).ToDictionary(x => x.i, x => x.s)
+                encyclopediaRecord.Evolutions.OrderBy(e => e.SlotLevel).Select((s, i) => new { s, i }).ToDictionary(x => x.i, x => x.s)
                 .ToList()
                 .ForEach(x =>
                 {

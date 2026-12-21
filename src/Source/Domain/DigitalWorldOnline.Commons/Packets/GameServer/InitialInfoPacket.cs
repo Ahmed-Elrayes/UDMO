@@ -14,7 +14,7 @@ namespace DigitalWorldOnline.Commons.Packets.GameServer
         /// Initial information for character spawn.
         /// </summary>
         /// <param name="character">The tamer that is trying to log-in</param>
-        public InitialInfoPacket(CharacterModel character, GameParty? party)
+        public InitialInfoPacket(CharacterModel character, GameParty? party, int optionFlags = 0)
         {
             Type(PacketNumber);
             WriteInt(1);
@@ -290,7 +290,7 @@ namespace DigitalWorldOnline.Commons.Packets.GameServer
             else
                 WriteInt(0);
 
-            WriteInt(0); //clientOption (aparenta ter relação com o tutorial)
+            WriteInt(optionFlags); // Per-character client preferences (1076)
             WriteInt(0); //Achievement rank
 
             WriteByte(0); //hatch atual já rodou minigame

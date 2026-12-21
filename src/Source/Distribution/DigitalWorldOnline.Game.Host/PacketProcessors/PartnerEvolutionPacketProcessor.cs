@@ -584,7 +584,7 @@ namespace DigitalWorldOnline.Game.PacketProcessors
                 client.Partner.AdjustHpAndDs(currentHp, currentMaxHp, currentDs, currentMaxDs);
 
             var currentTitleBuff =
-                _assets.AchievementAssets.FirstOrDefault(x => x.QuestId == client.Tamer.CurrentTitle && x.BuffId > 0);
+                _assets.AchievementAssets.FirstOrDefault(x => x.QuestId == client.Tamer.CurrentTitle && x.BuffId > 0 && _assets.BuffInfo.Any(b => b.BuffId == x.BuffId));
 
             if (currentTitleBuff != null)
             {

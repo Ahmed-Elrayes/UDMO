@@ -64,12 +64,10 @@ namespace DigitalWorldOnline.Game.PacketProcessors
             var slotToScan = packet.ReadInt();
             var amountToScan = packet.ReadShort();
 
-            var scannedItem = client.Tamer.Inventory.FindItemBySlot(slotToScan);
-            var mapConfig = await _sender.Send(new GameMapConfigByMapIdQuery(client.Tamer.Location.MapId));
-
+            var scannedItem = client.Tamer.Inventory.Items.FirstOrDefault(x => x.Slot == slotToScan);
             if (scannedItem == null || scannedItem.ItemId == 0 || scannedItem.ItemInfo == null) //fazer aqui
             {
-                //sistema de banimento permanente
+                Fail(client, slotToScan, scannedItem?.ItemId ?? 0);
                 var banProcessor = SingletonResolver.GetService<BanForCheating>();
                 var banMessage = banProcessor.BanAccountWithMessage(client.AccountId, client.Tamer.Name,
                     AccountBlockEnum.Permanent, "Cheating", client, "You tried to scan an invalid item using a cheat method, So be happy with ban!");
@@ -87,7 +85,7 @@ namespace DigitalWorldOnline.Game.PacketProcessors
 
             if (client.Tamer.Inventory.CountItensById(scannedItem.ItemId) < amountToScan)
             {
-                //sistema de banimento permanente
+                Fail(client, slotToScan, scannedItem?.ItemId ?? 0);
                 var banProcessor = SingletonResolver.GetService<BanForCheating>();
                 var banMessage = banProcessor.BanAccountWithMessage(client.AccountId, client.Tamer.Name,
                     AccountBlockEnum.Permanent, "Cheating", client, "You tried to scan an invalid amount of item using a cheat method, So be happy with ban!");
@@ -95,6 +93,13 @@ namespace DigitalWorldOnline.Game.PacketProcessors
                 /*Console.WriteLine(
                     $"[DISCONNECTED] {client.Tamer.Name} try DUPPING in SCANN {amountToScan}x {scannedItem.ItemInfo.Name}, but he has {scannedItem.Amount}x!");
                 client.Disconnect();*/
+                return;
+            }
+
+            if (amountToScan <= 0 || amountToScan > scannedItem.Amount)
+            {
+                _logger.Warning("Invalid scan slot or quantity for {Tamer}", client.TamerId);
+                Fail(client, slotToScan, scannedItem?.ItemId ?? 0);
                 return;
             }
 
@@ -118,7 +123,8 @@ namespace DigitalWorldOnline.Game.PacketProcessors
             long cost = 0;
             var error = false;
 
-            while (scannedItens < amountToScan && !error)
+            int misses = 0;
+            while (scannedItens < amountToScan && !error && misses++ < 1000)
             {
                 if (!scanAsset.Rewards.Any())
                 {
@@ -159,76 +165,29 @@ namespace DigitalWorldOnline.Game.PacketProcessors
                             break;
                         }
 
-                        if (contentItem.ItemInfo.Section == 5200)
+                        if (contentItem.ItemInfo.Section == 5200 && !ApplyValuesChipset(contentItem))
                         {
-                            var ChipsetItem = ApplyValuesChipset(contentItem);
-                            //await _sender.Send(new UpdateItemAccessoryStatusCommand(contentItem));
+                            _logger.Warning("Missing chipset parameters for {Item}", contentItem.ItemId);
+                            error = true;
+                            break;
                         }
-
 
                         if (contentItem.IsTemporary)
                             contentItem.SetRemainingTime((uint)contentItem.ItemInfo.UsageTimeMinutes);
 
-                        var targetSlot = client.Tamer.Inventory.FindAvailableSlot(contentItem);
-
-                        if (targetSlot != client.Tamer.Inventory.GetEmptySlot)
+                        var inventory = client.Tamer.Inventory;
+                        var before = inventory.Items.Where(x => x.ItemId == contentItem.ItemId)
+                            .ToDictionary(x => x.Slot, x => x.Amount);
+                        if (inventory.AddItem(contentItem))
                         {
-                            var inventoryItem = client.Tamer.Inventory.FindItemBySlot(targetSlot);
-                            var tempItem = (ItemModel)inventoryItem.Clone();
-                            tempItem.IncreaseAmount(contentItem.Amount);
-
-                            if (!receivedRewards.ContainsKey(targetSlot))
-                                receivedRewards.Add(targetSlot, tempItem);
-                            else
-                                receivedRewards[targetSlot].IncreaseAmount(contentItem.Amount);
-                        }
-                        else
-                        {
-                            var tempItem = (ItemModel)contentItem.Clone();
-
-                            if (!receivedRewards.ContainsKey(targetSlot))
-                                receivedRewards.Add(targetSlot, tempItem);
-                            else
-                                receivedRewards[targetSlot].IncreaseAmount(contentItem.Amount);
-                        }
-
-                        if (client.Tamer.Inventory.AddItem(contentItem))
-                        {
+                            misses = 0;
+                            foreach (var added in inventory.Items.Where(x => x.ItemId == contentItem.ItemId))
+                                if (!before.TryGetValue(added.Slot, out var oldAmount) || added.Amount > oldAmount)
+                                    receivedRewards[added.Slot] = (ItemModel)added.Clone();
                             if (possibleReward.Rare)
                                 client.SendToAll(new NeonMessagePacket(NeonMessageTypeEnum.Item, client.Tamer.Name,
                                     scanAsset.ItemId,
                                     possibleReward.ItemId).Serialize());
-                            /*switch (mapConfig?.Type)
-                            {
-                                case MapTypeEnum.Dungeon:
-                                    _dungeonsServer.BroadcastForChannel(client.Tamer.Channel,
-                                        new NeonMessagePacket(NeonMessageTypeEnum.Item, client.Tamer.Name,
-                                            scanAsset.ItemId,
-                                            possibleReward.ItemId).Serialize());
-                                    break;
-
-                                case MapTypeEnum.Event:
-                                    _eventServer.BroadcastForChannel(client.Tamer.Channel,
-                                        new NeonMessagePacket(NeonMessageTypeEnum.Item, client.Tamer.Name,
-                                            scanAsset.ItemId,
-                                            possibleReward.ItemId).Serialize());
-                                    break;
-
-                                case MapTypeEnum.Pvp:
-                                    _pvpServer.BroadcastForChannel(client.Tamer.Channel,
-                                        new NeonMessagePacket(NeonMessageTypeEnum.Item, client.Tamer.Name,
-                                            scanAsset.ItemId,
-                                            possibleReward.ItemId).Serialize());
-                                    break;
-
-                                default:
-                                    _mapServer.BroadcastForChannel(client.Tamer.Channel,
-                                        new NeonMessagePacket(NeonMessageTypeEnum.Item, client.Tamer.Name,
-                                            scanAsset.ItemId,
-                                            possibleReward.ItemId).Serialize());
-                                    break;
-                            }*/
-
                             cost += scannedItem.ItemInfo.ScanPrice;
                             scannedItens++;
                         }
@@ -245,13 +204,19 @@ namespace DigitalWorldOnline.Game.PacketProcessors
                 }
             }
 
-            client.Send(new ItemScanSuccessPacket(
+            if (scannedItens == 0)
+            {
+                Fail(client, slotToScan, scannedItem.ItemId);
+                return;
+            }
+
+            var reply = new ItemScanSuccessPacket(
                 cost,
                 client.Tamer.Inventory.Bits - cost,
                 slotToScan,
                 scannedItem.ItemId,
                 scannedItens,
-                receivedRewards));
+                receivedRewards);
 
             var dropList = string.Join(',', receivedRewards.Select(x => $"{x.Value.ItemId} x{x.Value.Amount}"));
 
@@ -280,33 +245,49 @@ namespace DigitalWorldOnline.Game.PacketProcessors
 
             await _sender.Send(new UpdateItemListBitsCommand(client.Tamer.Inventory));
             await _sender.Send(new UpdateItemsCommand(client.Tamer.Inventory));
+            client.Send(reply);
+            _logger.Information("Scan {Source} completed x{Count} for {Tamer}", scanAsset.ItemId, scannedItens, client.TamerId);
         }
 
-        private ItemModel? ApplyValuesChipset(ItemModel newItem)
+        private static void Fail(GameClient client, int slot, int id)
         {
-            var ChipsetInfo = _assets.SkillCodeInfo.FirstOrDefault(x => x.SkillCode == newItem.ItemInfo.SkillCode).Apply
-                .FirstOrDefault(x => x.Type > 0);
-            var ChipsetSkill = _assets.SkillInfo.FirstOrDefault(x => x.SkillId == newItem.ItemInfo.SkillCode)
-                .FamilyType;
-            // Definindo o valor mínimo e máximo para o RNG
+            client.Send(new ItemScanFailPacket(client.Tamer.Inventory.Bits, slot, id));
+            client.Send(new LoadInventoryPacket(client.Tamer.Inventory, InventoryTypeEnum.Inventory));
+        }
 
-            Random random = new Random();
-            int ApplyRate = random.Next(newItem.ItemInfo.ApplyValueMin, newItem.ItemInfo.ApplyValueMax);
-            var nValue = ChipsetInfo.Value + (newItem.ItemInfo.TypeN) * ChipsetInfo.AdditionalValue;
-
-            int valorAleatorio = (int)((double)ApplyRate * nValue / 100);
-
-            newItem.AccessoryStatus = newItem.AccessoryStatus.OrderBy(x => x.Slot).ToList();
-
-            var possibleStatus = (AccessoryStatusTypeEnum)ChipsetInfo.Attribute;
-
-            newItem.AccessoryStatus[0].SetType(possibleStatus);
-            newItem.AccessoryStatus[0].SetValue((short)valorAleatorio);
-
-            newItem.SetPower((byte)ApplyRate); //TODO: externalizar
-            newItem.SetReroll((byte)100);
-            newItem.SetFamilyType(ChipsetSkill);
-            return newItem;
+        private bool ApplyValuesChipset(ItemModel item)
+        {
+            var info = item.ItemInfo;
+            var code = info?.SkillInfo;
+            var apply = code?.Apply?.FirstOrDefault(x => x.Type > 0);
+            var stat = item.AccessoryStatus?.FirstOrDefault(x => x.Slot == 0);
+            if (info == null || apply == null || stat == null || info.ApplyValueMin < 0 ||
+                info.ApplyValueMax < info.ApplyValueMin || info.ApplyValueMax > 255) return false;
+            byte family = _assets.SkillInfo.FirstOrDefault(x => x.SkillId == info.SkillCode)?.FamilyType ?? 0;
+            if (family == 0)
+            {
+                var tag = code?.Comment?.Split(']')[0].Trim().ToUpperInvariant();
+                family = (byte)(tag switch
+                {
+                    "[DR" => DigimonFamilyEnum.DragonRoar, "[NSP" => DigimonFamilyEnum.NatureSpirit,
+                    "[ME" => DigimonFamilyEnum.MetalEmpire, "[WG" => DigimonFamilyEnum.WindGuardian,
+                    "[UK" => DigimonFamilyEnum.Unknown, "[DS" => DigimonFamilyEnum.DeepSaver,
+                    "[DA" => DigimonFamilyEnum.DarkArea, "[JT" => DigimonFamilyEnum.JungleTrooper,
+                    "[NSO" => DigimonFamilyEnum.NightmareSoldier, "[VB" => DigimonFamilyEnum.VirusBuster,
+                    "[TBD" => DigimonFamilyEnum.Tbd, "[ALL" => DigimonFamilyEnum.All,
+                    _ => DigimonFamilyEnum.None
+                });
+                if (family == 0) return false;
+            }
+            int rate = Random.Shared.Next(info.ApplyValueMin, info.ApplyValueMax + 1);
+            int value = (int)((apply.Value + info.TypeN * apply.AdditionalValue) * rate / 100.0);
+            if (value is < 0 or > short.MaxValue) return false;
+            stat.SetType((AccessoryStatusTypeEnum)apply.Attribute);
+            stat.SetValue((short)value);
+            item.SetPower((byte)rate);
+            item.SetReroll(100);
+            item.SetFamilyType(family);
+            return true;
         }
     }
 }

@@ -57,8 +57,6 @@ namespace DigitalWorldOnline.Game.PacketProcessors
             {
                 case MapTypeEnum.Dungeon:
                     {
-                        client.Tamer.Die();
-
                         var party = _partyManager.FindParty(client.TamerId);
 
                         var map = UtilitiesFunctions.MapGroup(client.Tamer.Location.MapId);
@@ -72,17 +70,25 @@ namespace DigitalWorldOnline.Game.PacketProcessors
                             shouldReviveInSameMap = true;
                         }
 
+                        const int dats = 3;
+                        if (map < 0) map = dats;
                         var mapConfig = await _sender.Send(new GameMapConfigByMapIdQuery(map));
                         var waypoints = await _sender.Send(new MapRegionListAssetsByMapIdQuery(map));
-
-                        if (mapConfig == null || waypoints == null || !waypoints.Regions.Any())
+                        if (map != dats && (mapConfig == null || waypoints?.Regions?.Any() != true))
+                        {
+                            map = dats;
+                            shouldReviveInSameMap = false;
+                            mapConfig = await _sender.Send(new GameMapConfigByMapIdQuery(map));
+                            waypoints = await _sender.Send(new MapRegionListAssetsByMapIdQuery(map));
+                        }
+                        var destination = waypoints?.Regions?.FirstOrDefault();
+                        if (mapConfig == null || destination == null)
                         {
                             client.Send(new SystemMessagePacket($"Map information not found for map Id {map}."));
                             return;
                         }
 
-                        var destination = waypoints.Regions.First();
-
+                        client.Tamer.Die();
                         await _sender.Send(new UpdateCharacterBasicInfoCommand(client.Tamer));
                         await _sender.Send(new UpdateCharacterActiveEvolutionCommand(client.Tamer.ActiveEvolution));
 
