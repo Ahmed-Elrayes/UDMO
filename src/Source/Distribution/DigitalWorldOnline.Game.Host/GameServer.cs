@@ -57,7 +57,6 @@ namespace DigitalWorldOnline.Game
         {
             OnConnect += OnConnectEvent;
             OnDisconnect += OnDisconnectEvent;
-            DataReceived += OnDataReceivedEvent;
 
             _hostApplicationLifetime = hostApplicationLifetime;
             _configuration = configuration;
@@ -412,42 +411,42 @@ namespace DigitalWorldOnline.Game
             }
         }
 
-        /// <summary>
-        /// Event triggered everytime the game client sends a TCP packet.
-        /// </summary>
-        /// <param name="sender">The object itself</param>
-        /// <param name="gameClientEvent">Game client who sent the packet</param>
-        /// <param name="data">The packet content, in byte array</param>
-        private void OnDataReceivedEvent(object sender, GameClientEvent gameClientEvent, byte[] data)
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<GameClient, GameFrames> streams = new();
+
+        protected override async Task ReceiveBytesAsync(GameClient client, int received)
         {
+            var stream = streams.GetOrCreateValue(client);
             try
             {
-                _logger.Debug($"Received {data.Length} bytes from {gameClientEvent.Client.ClientAddress}.");
-                _processor.ProcessPacketAsync(gameClientEvent.Client, data);
-            }
-            catch (NotImplementedException)
-            {
-                gameClientEvent.Client.Send(new SystemMessagePacket($"Feature under development."));
+                foreach (var packet in stream.Read(client.ReceiveBuffer, received))
+                {
+                    if (!client.IsConnected) break;
+                    var type = BitConverter.ToUInt16(packet, 2);
+                    // Finish inventory and preference writes before dispatching the next frame.
+                    var pending = DispatchPacket(client, packet, type);
+                    if (type is 3935 or 3936 or 1076 or 3987) await pending;
+                }
             }
             catch (Exception ex)
             {
-                gameClientEvent.Client.SetGameQuit(true);
-                gameClientEvent.Client.Disconnect();
+                _logger.Error(ex, "Invalid game stream for {Tamer}", client.TamerId);
+                client.Disconnect(true);
+            }
+        }
 
-                _logger.Error($"Process packet error: {ex.Message} {ex.InnerException} {ex.StackTrace}.");
-
-                try
-                {
-                    var filePath = $"PacketErrors/{gameClientEvent.Client.ClientAddress}_{DateTime.Now}.txt";
-
-                    using var fs = File.Create(filePath);
-                    fs.Write(data, 0, data.Length);
-                }
-                catch
-                {
-                }
-
-                //TODO: Salvar no banco com os parametros
+        private async Task DispatchPacket(GameClient client, byte[] packet, int type)
+        {
+            try
+            {
+                await _processor.ProcessPacketAsync(client, packet);
+                if (type is 3935 or 3936)
+                    _logger.Information("Gift {Type} completed for {Tamer}, occupied slots {Slots}", type, client.TamerId, client.Tamer.GiftWarehouse.Count);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error(ex, "Game packet {Type} failed for {Tamer}", type, client.TamerId);
+                if (type is 3935 or 3936 && client.IsConnected)
+                    client.Send(new SystemMessagePacket("Gift Storage: please reconnect to refresh."));
             }
         }
 

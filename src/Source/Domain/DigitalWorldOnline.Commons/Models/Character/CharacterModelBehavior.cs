@@ -455,30 +455,30 @@ namespace DigitalWorldOnline.Commons.Models.Character
 
         public int HP => _baseHp +
                          EquipmentAttribute(_baseHp, SkillCodeApplyAttributeEnum.MaxHP) +
-                         //SocketAttribute(AccessoryStatusTypeEnum.HP, _baseHp) +
+                         SocketAttribute(SkillCodeApplyAttributeEnum.MaxHP, _baseHp) +
                          BuffAttribute(_baseHp, SkillCodeApplyAttributeEnum.MaxHP) +
                          DigiviceAccessoryStatus(AccessoryStatusTypeEnum.HP, _baseHp) +
                          ChipsetStatus(_baseHp, SkillCodeApplyAttributeEnum.MaxHP);
 
         public int DS => _baseDs +
                          EquipmentAttribute(_baseDs, SkillCodeApplyAttributeEnum.MaxDS) +
-                         //SocketAttribute(AccessoryStatusTypeEnum.DS, _baseDs) +
+                         SocketAttribute(SkillCodeApplyAttributeEnum.MaxDS, _baseDs) +
                          BuffAttribute(_baseDs, SkillCodeApplyAttributeEnum.MaxDS) +
                          DigiviceAccessoryStatus(AccessoryStatusTypeEnum.DS, _baseDs) +
                          ChipsetStatus(_baseDs, SkillCodeApplyAttributeEnum.MaxDS);
 
-        public short AT => (short)
-            (_baseAt +
+        public short AT => (short)Math.Clamp(
+            _baseAt +
              EquipmentAttribute(_baseAt, SkillCodeApplyAttributeEnum.AT, SkillCodeApplyAttributeEnum.DA) +
-             //SocketAttribute(AccessoryStatusTypeEnum.AT, _baseAt) +
+             SocketAttribute(SkillCodeApplyAttributeEnum.AT, _baseAt) +
              BuffAttribute(_baseAt, SkillCodeApplyAttributeEnum.AT, SkillCodeApplyAttributeEnum.DA) +
              DigiviceAccessoryStatus(AccessoryStatusTypeEnum.AT, _baseAt) +
-             ChipsetStatus(_baseAt, SkillCodeApplyAttributeEnum.AT, SkillCodeApplyAttributeEnum.DA));
+             ChipsetStatus(_baseAt, SkillCodeApplyAttributeEnum.AT, SkillCodeApplyAttributeEnum.DA), 0, short.MaxValue);
 
         public short DE => (short)
             (_baseDe +
              EquipmentAttribute(_baseDe, SkillCodeApplyAttributeEnum.DP) +
-             //SocketAttribute(AccessoryStatusTypeEnum.DE, _baseDe) +
+             SocketAttribute(SkillCodeApplyAttributeEnum.DP, _baseDe) +
              BuffAttribute(_baseDe, SkillCodeApplyAttributeEnum.DP) +
              DigiviceAccessoryStatus(AccessoryStatusTypeEnum.DE, _baseDe) +
              ChipsetStatus(_baseDe, SkillCodeApplyAttributeEnum.DP));
@@ -491,7 +491,7 @@ namespace DigitalWorldOnline.Commons.Models.Character
                                    EquipmentAttribute(_baseMs, SkillCodeApplyAttributeEnum.MS,
                                        SkillCodeApplyAttributeEnum.MovementSpeedComparisonCorrectionBuff,
                                        SkillCodeApplyAttributeEnum.MovementSpeedIncrease) +
-                                   //SocketAttribute(AccessoryStatusTypeEnum.MS, _baseMs) +
+                                   SocketAttribute(SkillCodeApplyAttributeEnum.MS, _baseMs) +
                                    BuffAttribute(_baseMs, SkillCodeApplyAttributeEnum.MS,
                                        SkillCodeApplyAttributeEnum.MovementSpeedComparisonCorrectionBuff,
                                        SkillCodeApplyAttributeEnum.MovementSpeedIncrease);
@@ -1004,65 +1004,28 @@ namespace DigitalWorldOnline.Commons.Models.Character
         /// <summary>
         /// Returns the target socket attribute equipment value.
         /// </summary>
-        public int SocketAttribute(AccessoryStatusTypeEnum type, int baseValue)
+        public int SocketAttribute(SkillCodeApplyAttributeEnum type, int baseValue)
         {
-            int totalValue = 0;
-
+            // ItemSocketIdentify stores skill attribute IDs, not jewelry option IDs.
+            int total = 0;
             foreach (var item in Equipment.EquippedItems)
             {
-                if (item.ItemInfo == null || item.ItemInfo.SkillInfo == null || item.RemainingMinutes() == 0xFFFFFFFF)
+                if (item.ItemInfo == null || !item.HasSocketStatus || item.RemainingMinutes() == uint.MaxValue)
                     continue;
 
-                var socketList = item.SocketStatus.Where(socket => socket.Value > 0).ToList();
-                var accList = item.AccessoryStatus.Where(acc => acc.Value > 0).ToList();
-
-                if (socketList.Any())
+                var sockets = item.SocketStatus.Count(s => s.AttributeId > 0 && s.Value > 0 &&
+                    (SkillCodeApplyAttributeEnum)s.Type == type);
+                foreach (var roll in item.AccessoryStatus.Where(a => a.Value > 0 &&
+                    (SkillCodeApplyAttributeEnum)a.Type == type).Take(sockets))
                 {
-                    bool summedAccValues = false;
-
-                    foreach (var socket in socketList)
-                    {
-                        //Console.WriteLine($"Socket Item Type: {socket.Type}");
-                        //Console.WriteLine($"AttributeID: {socket.AttributeId} | Value: {socket.Value} | Slot: {socket.Slot}");
-
-                        var applyAtt = (double)item.ItemInfo.ApplyElement / 100;
-
-                        if (socket.Type != AccessoryStatusTypeEnum.AS)
-                        {
-                            if (!summedAccValues)
-                            {
-                                foreach (var accValue in accList)
-                                {
-                                    //Console.WriteLine($"Accessory Item Type: {accValue.Type} | Value: {accValue.Value} | Slot: {accValue.Slot}");
-
-                                    var socketValue = (int)(accValue.Value * applyAtt);
-                                    totalValue += socketValue;
-
-                                    //Console.WriteLine($"socketValue: {socketValue} | totalValue: {totalValue}");
-                                }
-
-                                summedAccValues = true;
-                            }
-                        }
-                        else
-                        {
-                            foreach (var accValue in accList)
-                            {
-                                //Console.WriteLine($"AS Socket");
-
-                                var socketValue = (int)(accValue.Value * applyAtt);
-                                double socketValuePercent = (double)socketValue / 100;
-
-                                double socketMS = baseValue * socketValuePercent;
-
-                                totalValue += (int)socketMS;
-                            }
-                        }
-                    }
+                    // The identified value already includes the attribute's quality.
+                    decimal value = roll.Value * item.ItemInfo.ApplyElement / 100m;
+                    if (type == SkillCodeApplyAttributeEnum.MS)
+                        value = value * baseValue / 100m;
+                    total += (int)value;
                 }
             }
-
-            return totalValue;
+            return total;
         }
 
         /// <summary>
@@ -1143,16 +1106,15 @@ namespace DigitalWorldOnline.Commons.Models.Character
                 {
                     var percent = (decimal)item.Power / 100;
 
-                    if (type == AccessoryStatusTypeEnum.AS || type >= AccessoryStatusTypeEnum.Data)
+                    if (type >= AccessoryStatusTypeEnum.Data)
                     {
-                        if (type >= AccessoryStatusTypeEnum.Data)
-                        {
-                            bool IsPossible = HasAcessoryAttribute(Partner.BaseInfo.Attribute, type) ||
-                                              HasAcessoryElement(Partner.BaseInfo.Element, type);
-                            if (!IsPossible)
-                                break;
-                        }
-
+                        // SCD is measured in hundredths of a percent, not a multiplier of base AS.
+                        if (HasAcessoryAttribute(Partner.BaseInfo.Attribute, type) ||
+                            HasAcessoryElement(Partner.BaseInfo.Element, type))
+                            totalValue += (short)(statusValue * percent);
+                    }
+                    else if (type == AccessoryStatusTypeEnum.AS)
+                    {
                         var digiPower = (decimal)item.Power / 1000;
                         var reductionValue = baseValue * digiPower; // 1800 * 0,102 = 183,6
                         var newBaseValue = baseValue - (int)reductionValue; // 1800 - 183,6 = 1616,4

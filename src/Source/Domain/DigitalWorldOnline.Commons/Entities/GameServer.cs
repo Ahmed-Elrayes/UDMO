@@ -136,7 +136,14 @@ namespace DigitalWorldOnline.Commons.Entities
             return false;
         }
 
-        private void ReceiveCallback(IAsyncResult result)
+        protected virtual Task ReceiveBytesAsync(GameClient client, int received)
+        {
+            if (received < 6) RemoveClient(client, true);
+            else OnDataReceived(new GameClientDataEvent(client, client.ReceiveBuffer));
+            return Task.CompletedTask;
+        }
+
+        private async void ReceiveCallback(IAsyncResult result)
         {
             if (result.AsyncState is not GameClient client)
                 return;
@@ -145,9 +152,9 @@ namespace DigitalWorldOnline.Commons.Entities
             {
                 var bytesRecv = client.EndReceive(result);
 
-                if (bytesRecv >= 6 && bytesRecv <= short.MaxValue)
+                if (bytesRecv > 0)
                 {
-                    OnDataReceived(new GameClientDataEvent(client, client.ReceiveBuffer));
+                    await ReceiveBytesAsync(client, bytesRecv);
 
                     if (client.IsConnected)
                         client.BeginReceive(ReceiveCallback, client);

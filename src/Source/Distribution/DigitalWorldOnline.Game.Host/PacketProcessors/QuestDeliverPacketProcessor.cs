@@ -63,6 +63,12 @@ namespace DigitalWorldOnline.Game.PacketProcessors
             var packet = new GamePacketReader(packetData);
 
             var questId = packet.ReadShort();
+            // Never address a bit outside this client's fixed progress field.
+            if (questId <= 0 || questId > client.Tamer.Progress.CompletedDataValue.Length * 32)
+            {
+                client.Send(new SystemMessagePacket("Quest ID outside the supported range."));
+                return;
+            }
 
             var questInfo = _assets.Quest.FirstOrDefault(x => x.QuestId == questId);
 

@@ -43,7 +43,7 @@ namespace DigitalWorldOnline.Game.PacketProcessors
 
             var titleId = packet.ReadShort();
 
-            var OldTitleBuff = _assets.AchievementAssets.FirstOrDefault(x => x.QuestId == client.Tamer.CurrentTitle && x.BuffId > 0);
+            var OldTitleBuff = _assets.AchievementAssets.FirstOrDefault(x => x.QuestId == client.Tamer.CurrentTitle && x.BuffId > 0 && _assets.BuffInfo.Any(b => b.BuffId == x.BuffId));
 
             if (OldTitleBuff != null)
             {
@@ -64,7 +64,7 @@ namespace DigitalWorldOnline.Game.PacketProcessors
                 }
             }
 
-            var newTitle = _assets.AchievementAssets.FirstOrDefault(x => x.QuestId == titleId && x.BuffId > 0);
+            var newTitle = _assets.AchievementAssets.FirstOrDefault(x => x.QuestId == titleId && x.BuffId > 0 && _assets.BuffInfo.Any(b => b.BuffId == x.BuffId));
 
             if (newTitle != null)
             {

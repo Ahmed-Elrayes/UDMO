@@ -56,14 +56,15 @@ namespace DigitalWorldOnline.Game.PacketProcessors
                         client.Tamer.GiftWarehouse.RemoveItem(targetItem, (short)itemSlot);
                         client.Tamer.GiftWarehouse.UpdateGiftSlot();
 
-                        client.Send(new LoadGiftStoragePacket(client.Tamer.GiftWarehouse));
-                        client.Send(new LoadInventoryPacket(client.Tamer.Inventory, InventoryTypeEnum.Inventory));
-
                         await _sender.Send(new UpdateItemsCommand(client.Tamer.Inventory));
                         await _sender.Send(new UpdateItemsCommand(client.Tamer.GiftWarehouse));
+
+                        client.Send(new LoadGiftStoragePacket(client.Tamer.GiftWarehouse));
+                        client.Send(new LoadInventoryPacket(client.Tamer.Inventory, InventoryTypeEnum.Inventory));
                     }
                     else
                     {
+                        client.Send(new LoadGiftStoragePacket(client.Tamer.GiftWarehouse));
                         _logger.Warning($"Failed to add item !! Tamer {client.Tamer.Name} dont have free slots");
                     }
                     
@@ -88,18 +89,19 @@ namespace DigitalWorldOnline.Game.PacketProcessors
                         if (newItem.IsTemporary)
                             newItem.SetRemainingTime((uint)newItem.ItemInfo.UsageTimeMinutes);
 
-                        client.Tamer.Inventory.AddItem(newItem);
+                        if (!client.Tamer.Inventory.AddItem(newItem)) break;
                         client.Tamer.GiftWarehouse.RemoveItem(targetItem, (short)targetItem.Slot);
 
 
                     }
                 }
 
-                client.Send(new LoadGiftStoragePacket(client.Tamer.GiftWarehouse));
-                client.Send(new LoadInventoryPacket(client.Tamer.Inventory, InventoryTypeEnum.Inventory));
-
+                client.Tamer.GiftWarehouse.UpdateGiftSlot();
                 await _sender.Send(new UpdateItemsCommand(client.Tamer.Inventory));
                 await _sender.Send(new UpdateItemsCommand(client.Tamer.GiftWarehouse));
+
+                client.Send(new LoadGiftStoragePacket(client.Tamer.GiftWarehouse));
+                client.Send(new LoadInventoryPacket(client.Tamer.Inventory, InventoryTypeEnum.Inventory));
             }
 
         }

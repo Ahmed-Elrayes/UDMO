@@ -58,7 +58,7 @@ namespace DigitalWorldOnline.Commons.Models.Base
 
         public uint RemainingSeconds()
         {
-            if (!ItemInfo.TemporaryItem)
+            if (Duration == -1 || !ItemInfo.TemporaryItem)
                 return 0;
 
             var time = (EndDate - DateTime.Now).TotalSeconds;
@@ -75,7 +75,7 @@ namespace DigitalWorldOnline.Commons.Models.Base
 
         public uint RemainingMinutes()
         {
-            if (!ItemInfo!.TemporaryItem)
+            if (Duration == -1 || !ItemInfo!.TemporaryItem)
                 return 0;
 
             if ((EndDate - DateTime.Now).TotalMinutes <= 0)
@@ -90,7 +90,7 @@ namespace DigitalWorldOnline.Commons.Models.Base
 
         public uint RemainingDays()
         {
-            if (!ItemInfo.TemporaryItem)
+            if (Duration == -1 || !ItemInfo.TemporaryItem)
                 return 0;
 
             var time = (EndDate - DateTime.Now).TotalDays;
@@ -130,7 +130,8 @@ namespace DigitalWorldOnline.Commons.Models.Base
         /// <summary>
         /// Returns the flag with the information about item duration.
         /// </summary>
-        public bool IsTemporary => ItemInfo?.UseTimeType > 0;
+        // Duration -1 is a per-instance permanent grant. Normal copies use their asset lifetime.
+        public bool IsTemporary => Duration != -1 && ItemInfo?.UseTimeType > 0;
 
         /// <summary>
         /// Sets the current remaining time of the target item to the base value, if possible.

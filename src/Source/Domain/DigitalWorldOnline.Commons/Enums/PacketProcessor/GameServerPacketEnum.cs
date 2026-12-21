@@ -163,6 +163,7 @@ namespace DigitalWorldOnline.Commons.Enums.PacketProcessor
         /// Sends the digiclone results
         /// </summary>
         PartnerDigiclone = 1075,
+        SaveClientOption = 1076,
 
         /// <summary>
         /// Sends the digiclone reset
@@ -422,6 +423,7 @@ namespace DigitalWorldOnline.Commons.Enums.PacketProcessor
         /// Loads the Burning Event information.
         /// </summary>
         BurningEvent = 3132,
+        DailyCheckEvent = 3136,
 
         /// <summary>
         /// Sets the target seal as leader

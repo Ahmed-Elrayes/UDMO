@@ -225,7 +225,16 @@ namespace DigitalWorldOnline.Game.PacketProcessors
                         }
                     }
                 }
-                client.Send(new InitialInfoPacket(character, null));
+                int flags = 0;
+                try
+                {
+                    flags = await ClientOptionStore.Load(character.Id);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warning(ex, "Could not restore client preferences for {Tamer}", character.Id);
+                }
+                client.Send(new InitialInfoPacket(character, null, flags));
 
                 var party = _partyManager.FindParty(client.TamerId);
 
